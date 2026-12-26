@@ -6,15 +6,16 @@ use App\Http\Controllers\Admin\ModuleController;
 use App\Http\Controllers\Admin\ReviewController;
 use App\Http\Controllers\Admin\SettingController;
 use App\Http\Controllers\Install\InstallController;
-use App\Http\Controllers\Site\HomeController;
+use App\Http\Controllers\Site\EntryController;
 use Illuminate\Support\Facades\Route;
 
 /*
 |--------------------------------------------------------------------------
 | 前台
 |--------------------------------------------------------------------------
+| 根地址按安装状态分派：未安装时直接显示部署页面，安装完成后显示博客主页。
 */
-Route::get('/', [HomeController::class, 'index'])->name('home');
+Route::get('/', EntryController::class)->name('home');
 
 /*
 |--------------------------------------------------------------------------

@@ -161,7 +161,7 @@ sudo certbot --nginx -d blog.example.com
 
 ## 四、完成安装
 
-浏览器访问 `http://blog.example.com/`，会被自动重定向到 `/install`：
+浏览器访问 `http://blog.example.com/`，未安装时首页直接显示部署页面（不跳转）：
 
 | 步骤 | 内容 | 常见问题 |
 |---|---|---|

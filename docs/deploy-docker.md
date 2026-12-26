@@ -37,7 +37,7 @@ docker compose logs -f app
 启动完成后：
 
 - 站点：`http://<服务器IP>:8080`（端口由 `.env` 的 `HTTP_PORT` 决定）
-- 安装向导：`http://<服务器IP>:8080/install`
+- 安装向导：`http://<服务器IP>:8080`（未安装时首页即部署页面）
 - 后台：`http://<服务器IP>:8080/admin`
 
 首次启动时 `entrypoint.sh` 会自动：复制 `.env` → 生成 `APP_KEY` → 创建 `public/storage` 软链 →
@@ -118,7 +118,7 @@ docker compose up -d
 
 ### A. 图形化安装向导（默认）
 
-直接访问 `/install` 完成四步配置。数据库信息填写：
+直接访问站点根地址完成四步配置（未安装时首页即部署页面）。数据库信息填写：
 
 | 项目 | 值 |
 |---|---|

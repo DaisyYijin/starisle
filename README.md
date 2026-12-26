@@ -100,7 +100,7 @@ mkdir -p storage/app/public/uploads storage/framework/{cache/data,sessions,views
 chmod -R ug+rwX storage bootstrap/cache
 
 # 4. 配置 Web 服务器（Nginx 示例见 docs/deploy-bare-php.md），
-#    浏览器访问站点首页，会自动跳转到 /install
+#    浏览器访问站点首页，未安装时首页即部署页面
 ```
 
 安装向导共 4 步：
@@ -125,7 +125,7 @@ php artisan starisle:setup        # 加 --force 可跳过「默认密码」提�
 ```bash
 cp .env.example .env             # 按需修改 DB_PASSWORD / MYSQL_ROOT_PASSWORD / APP_URL / HTTP_PORT
 docker compose up -d --build     # 首次构建约 3-5 分钟
-# 访问 http://localhost:8080/install 完成向导
+# 访问 http://localhost:8080 完成向导（未安装时首页即部署页面）
 ```
 
 `app` 容器内已内置 Nginx + PHP-FPM，只映射一个端口即可通过 `IP:端口` 访问

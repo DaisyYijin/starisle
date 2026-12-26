@@ -60,7 +60,7 @@
         @endif
 
         <div class="form-actions">
-            <a class="btn btn-ghost btn-sm" href="{{ route('install.requirements') }}">重新检测</a>
+            <a class="btn btn-ghost btn-sm" href="{{ route('home') }}">重新检测</a>
             @if ($report['passed'])
                 <a class="btn btn-primary" href="{{ route('install.database') }}">下一步：配置数据库</a>
             @else
