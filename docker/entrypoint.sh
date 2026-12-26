@@ -57,6 +57,23 @@ mkdir -p storage/app/public/uploads \
          storage/framework/views \
          storage/logs \
          bootstrap/cache
+# .env 收进 storage 卷：
+#   1. php-fpm 以 www-data 运行，根目录 .env 属 root 时安装向导会报「.env 不可写」；
+#   2. .env 留在容器层，docker compose down 再起会连同 APP_KEY 一起丢失。
+# 真实文件放 storage/app/.env（随 storage 卷持久化），根目录用软链指过去。
+ENV_STORE=/app/storage/app/.env
+if [ ! -L .env ]; then
+    if [ -f "$ENV_STORE" ]; then
+        rm -f .env
+        ln -s "$ENV_STORE" .env
+        log "已复用 storage 卷中的 .env"
+    elif [ -f .env ]; then
+        mv .env "$ENV_STORE"
+        ln -s "$ENV_STORE" .env
+        log ".env 已迁移到 storage 卷并建立软链"
+    fi
+fi
+
 chown -R www-data:www-data storage bootstrap/cache 2>/dev/null || true
 chmod -R ug+rwX storage bootstrap/cache 2>/dev/null || true
 
