@@ -1,0 +1,79 @@
+# Starisle 精简版 Docker Compose
+# ---------------------------------------------------------------
+# 只保留跑起站点必需的 3 个服务，直接拉取 GitHub 构建好的镜像，服务器不需要编译 PHP。
+#
+# 用法（必须在 git clone 下来的仓库目录内执行，nginx 配置和 public/ 要用宿主机文件）：
+#   cp .env.example .env        # 至少改 DB_PASSWORD、APP_URL
+#   docker compose -f docker-compose.simple.yml pull
+#   docker compose -f docker-compose.simple.yml up -d
+#   访问 http://<服务器IP>:8080/install 完成安装向导
+#
+# 镜像拉取失败（403/unauthorized）说明 GHCR 包还是私有的：
+#   GitHub → 个人主页 → Packages → starisle → Settings → Change visibility → Public
+#   或服务器先登录：echo <PAT> | docker login ghcr.io -u <用户名> --password-stdin
+#
+# 需要队列消费者（图片处理、评论邮件通知）和定时任务（定时发布、计数校正）时，
+# 请改用完整版 docker-compose.yml。
+
+services:
+  app:
+    image: ${STARISLE_IMAGE:-ghcr.io/daisyijin/starisle:latest}
+    restart: unless-stopped
+    environment:
+      APP_ENV: production
+      APP_DEBUG: "false"
+      APP_URL: ${APP_URL:-http://localhost:8080}
+      DB_CONNECTION: mysql
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_DATABASE: starisle
+      DB_USERNAME: starisle
+      DB_PASSWORD: ${DB_PASSWORD:-starisle}
+      CACHE_STORE: file
+      SESSION_DRIVER: file
+      QUEUE_CONNECTION: database
+      LOG_CHANNEL: daily
+      STARISLE_OPTIMIZE: "true"
+    volumes:
+      - ./public:/var/www/html/public
+      - storage:/var/www/html/storage
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    ports:
+      - "${HTTP_PORT:-8080}:80"
+    volumes:
+      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./public:/var/www/html/public:ro
+      - storage:/var/www/html/storage:ro
+    depends_on:
+      - app
+
+  mysql:
+    image: mysql:8.0
+    restart: unless-stopped
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+    environment:
+      # 密码只建议用字母数字：healthcheck 会拼 -p<密码>，含特殊字符会误判为 unhealthy
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root-change-me}
+      MYSQL_DATABASE: starisle
+      MYSQL_USER: starisle
+      MYSQL_PASSWORD: ${DB_PASSWORD:-starisle}
+      TZ: Asia/Shanghai
+    volumes:
+      - mysql:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p${MYSQL_ROOT_PASSWORD:-root-change-me}"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+volumes:
+  mysql:
+  storage:
