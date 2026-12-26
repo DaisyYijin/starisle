@@ -81,14 +81,14 @@ ghcr.io/<GitHub用户名小写>/<仓库名小写>:latest        # 默认分支�
 ghcr.io/<GitHub用户名小写>/<仓库名小写>:v1.0.0        # 打 tag 时生成
 ```
 
-以仓库 `DaisyYijin/starisle` 为例即 `ghcr.io/daisyijin/starisle:latest`。
+以仓库 `DaisyYijin/starisle` 为例即 `ghcr.io/daisyyijin/starisle:latest`。
 
 ```bash
 git clone <你的仓库地址> starisle     # 仍需克隆源码：.env.example、public/、docker/ 等需要它
 cd starisle
 cp .env.example .env
 # 在 .env 中追加镜像地址
-echo 'STARISLE_IMAGE=ghcr.io/daisyijin/starisle:latest' >> .env
+echo 'STARISLE_IMAGE=ghcr.io/daisyyijin/starisle:latest' >> .env
 
 # 首次拉取私有镜像前先登录（公开镜像可跳过）
 echo <你的PAT> | docker login ghcr.io -u <GitHub用户名> --password-stdin
@@ -168,7 +168,7 @@ docker compose logs -f app | grep starisle
 
 | 服务 | 镜像 | 说明 |
 |---|---|---|
-| `app` | `ghcr.io/daisyijin/starisle:latest` | 内置 nginx + php-fpm，映射 `${HTTP_PORT:-8080}:80` |
+| `app` | `ghcr.io/daisyyijin/starisle:latest` | 内置 nginx + php-fpm，映射 `${HTTP_PORT:-8080}:80` |
 | `mysql` | `mysql:8.0` | 数据库 |
 
 精简版不含 `queue` / `scheduler`：图片异步处理、评论邮件通知、定时发布与计数校正不会自动执行
@@ -210,7 +210,7 @@ docker compose logs -f app | grep starisle
 ```yaml
 services:
   app:
-    image: ${STARISLE_IMAGE:-ghcr.io/daisyijin/starisle:latest}
+    image: ${STARISLE_IMAGE:-ghcr.io/daisyyijin/starisle:latest}
     restart: unless-stopped
     ports:
       - "${HTTP_PORT:-8080}:80"
@@ -266,7 +266,7 @@ volumes:
    ```bash
    # 方式一：从镜像里把整套代码导出到宿主机目录（推荐，版本与镜像一致）
    mkdir -p /vol1/1000/Docker/starisle
-   docker create --name starisle-tmp ghcr.io/daisyijin/starisle:latest
+   docker create --name starisle-tmp ghcr.io/daisyyijin/starisle:latest
    docker cp starisle-tmp:/app/. /vol1/1000/Docker/starisle/
    docker rm starisle-tmp
 

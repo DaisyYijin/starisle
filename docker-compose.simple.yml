@@ -19,7 +19,7 @@
 
 services:
   app:
-    image: ${STARISLE_IMAGE:-ghcr.io/daisyijin/starisle:latest}
+    image: ${STARISLE_IMAGE:-ghcr.io/daisyyijin/starisle:latest}
     restart: unless-stopped
     ports:
       # 容器内 nginx 监听 80；宿主机端口由 HTTP_PORT 决定（默认 8080）

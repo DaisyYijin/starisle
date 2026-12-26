@@ -156,11 +156,11 @@ STARISLE_ADMIN_EMAIL=you@example.com
 
 ```bash
 cp .env.example .env
-echo 'STARISLE_IMAGE=ghcr.io/daisyijin/starisle:latest' >> .env
+echo 'STARISLE_IMAGE=ghcr.io/daisyyijin/starisle:latest' >> .env
 docker compose pull && docker compose up -d
 ```
 
-镜像地址：`ghcr.io/daisyijin/starisle:latest`（也提供 `:v1.0.0`、`:sha-xxxxxxx`）。
+镜像地址：`ghcr.io/daisyyijin/starisle:latest`（也提供 `:v1.0.0`、`:sha-xxxxxxx`）。
 流程说明见 [`.github/workflows/docker-publish.yml`](.github/workflows/docker-publish.yml)，
 部署细节见 [docs/deploy-docker.md](docs/deploy-docker.md)。
 
