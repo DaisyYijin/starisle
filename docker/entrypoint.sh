@@ -61,6 +61,19 @@ chown -R www-data:www-data storage bootstrap/cache 2>/dev/null || true
 chmod -R ug+rwX storage bootstrap/cache 2>/dev/null || true
 
 # ---------------------------------------------------------------------------
+# 3.1 上传目录软链：public/storage -> storage/app/public
+# ---------------------------------------------------------------------------
+# public 目录与 nginx 容器共享挂载，软链必须在容器启动时创建（镜像内无法预设）
+if [ ! -e public/storage ]; then
+    if php artisan storage:link --no-interaction >/dev/null 2>&1; then
+        log "已创建上传目录软链 public/storage"
+    else
+        ln -sfn /var/www/html/storage/app/public public/storage 2>/dev/null && \
+            log "已创建上传目录软链 public/storage（ln 兜底）"
+    fi
+fi
+
+# ---------------------------------------------------------------------------
 # 4. 等待数据库（最多 60 秒）
 # ---------------------------------------------------------------------------
 wait_for_db() {

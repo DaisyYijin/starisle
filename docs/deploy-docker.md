@@ -37,8 +37,22 @@ docker compose logs -f app
 - 安装向导：`http://<服务器IP>:8080/install`
 - 后台：`http://<服务器IP>:8080/admin`
 
-首次启动时 `entrypoint.sh` 会自动：复制 `.env` → 生成 `APP_KEY` → 等待 MySQL 就绪 →
-执行 `package:discover` → 检测是否已安装 → 缓存配置与路由。
+首次启动时 `entrypoint.sh` 会自动：复制 `.env` → 生成 `APP_KEY` → 创建 `public/storage` 软链 →
+等待 MySQL 就绪 → 执行 `package:discover` → 检测是否已安装 → 缓存配置与路由。
+
+> **必须在 `git clone` 出来的完整项目目录里执行 `docker compose`。**
+> `public/` 采用宿主机绑定挂载，只拷 `docker-compose.yml` 会挂到空目录，nginx 直接 502。
+
+### 固化依赖版本（建议首次构建后立即执行）
+
+仓库暂未提交 `composer.lock`，此时 `composer install` 会按 `composer.json` 解析当期最新兼容版本，
+每次重建可能装到不同的小版本。首次构建成功后把锁文件导出并提交，之后构建即可复现：
+
+```bash
+docker compose run --rm --no-deps --entrypoint sh app -c "cat composer.lock" > composer.lock
+git add composer.lock
+git commit -m "chore: 固化 composer 依赖锁"
+```
 
 ---
 
@@ -85,8 +99,8 @@ docker compose logs -f app | grep starisle
 
 | 服务 | 镜像 | 作用 | 数据卷 |
 |---|---|---|---|
-| `app` | 本地构建 `starisle:latest` | PHP-FPM 运行 Laravel | `starisle-storage`（日志/上传/缓存）、`starisle-public`（静态资源） |
-| `nginx` | `nginx:1.27-alpine` | 反向代理 + 静态资源 | 只读挂载上述两个卷 |
+| `app` | 本地构建 `starisle:latest` | PHP-FPM 运行 Laravel | `./public`（绑定挂载）、`starisle-storage`（日志/上传/缓存） |
+| `nginx` | `nginx:1.27-alpine` | 反向代理 + 静态资源 | 只读挂载 `./public` 与 `starisle-storage` |
 | `mysql` | `mysql:8.0` | 数据库（utf8mb4） | `starisle-mysql` |
 | `queue` | `starisle:latest` | `queue:work`，处理邮件与图片任务 | `starisle-storage` |
 | `scheduler` | `starisle:latest` | `schedule:work`，驱动 `starisle:tick` | `starisle-storage` |
@@ -186,6 +200,8 @@ docker compose exec app php artisan optimize:clear
 | `app` 容器反复重启 | `docker compose logs app` 查看；多为 `.env` 缺失或 `storage` 权限异常 |
 | 502 Bad Gateway | `app` 未就绪：确认 `docker compose ps` 中 app 为 running，等待 MySQL healthy |
 | 数据库连接失败 | 数据库主机必须是服务名 `mysql`；确认 `DB_USERNAME` 与 `MYSQL_USER` 一致 |
-| 上传图片 404 | 卷 `starisle-public` 未与 `app` 共享，或未执行 `php artisan storage:link`（entrypoint 已包含） |
+| 上传图片 404 | 确认 `./public/storage` 软链存在：`docker compose exec app ls -l public/storage`；缺失时执行 `docker compose exec app php artisan storage:link`，并确认 nginx 已放行 `/storage/` 前缀 |
+| 改了 `public/` 静态资源但页面没变 | `public` 为绑定挂载，宿主机文件变了即生效；若仍为旧内容说明浏览器缓存，`Ctrl+F5` 强制刷新 |
+| `public/` 为空导致 502 | 必须在 `git clone` 出来的项目目录内执行 `docker compose`，`public` 为绑定挂载，缺源码会挂到空目录 |
 | 修改 `.env` 不生效 | `docker compose up -d` 重建容器；再执行 `php artisan config:cache` |
 | 端口被占用 | 修改 `.env` 的 `HTTP_PORT`（如 8081）后 `docker compose up -d` |
