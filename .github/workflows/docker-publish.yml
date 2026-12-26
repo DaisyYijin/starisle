@@ -58,19 +58,39 @@ jobs:
             type=semver,pattern={{major}}.{{minor}}
             type=sha,format=short
 
+      # 显式调用 buildx 并把完整日志落盘：失败时通过 annotation 暴露关键行，
+      # 便于无需登录即可定位构建错误（数据库扩展/依赖解析等）。
       - name: Build and push
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: ./Dockerfile
-          platforms: ${{ env.PLATFORMS }}
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+        id: build
+        continue-on-error: true
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          args=()
+          while IFS= read -r t; do
+            [ -n "$t" ] && args+=("-t" "$t")
+          done <<< "$TAGS"
+          docker buildx build \
+            --file ./Dockerfile \
+            --platform "$PLATFORMS" \
+            --cache-from type=gha \
+            --cache-to type=gha,mode=max \
+            --provenance=false \
+            --push \
+            "${args[@]}" . 2>&1 | tee build.log
+
+      - name: Report build failure
+        if: steps.build.outcome == 'failure'
+        run: |
+          echo "=== 构建失败，关键日志 ==="
+          grep -inE "error|fail|problem|requir|missing|could not|not (found|installed)|fatal|unable|exit code" build.log \
+            | tail -n 6 | cut -c1-900 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+          exit 1
 
       - name: Summary
+        if: steps.build.outcome == 'success'
         run: |
           echo "### 镜像已推送" >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
