@@ -6,7 +6,7 @@
     <form class="card" method="post" action="{{ route('install.site.store') }}">
         @csrf
         <div class="card-title">
-            <h2>第 4 步 · 站点信息</h2>
+            <h2>填写站点基础信息</h2>
             <span class="badge">安装完成后可在后台修改</span>
         </div>
 
@@ -53,7 +53,7 @@
             </div>
         </div>
 
-        <div class="alert alert-warn" style="margin-top:6px;">
+        <div class="alert alert-warn">
             点击「开始安装」后将执行数据表迁移、写入站点配置并生成锁文件，过程约 10-60 秒，请勿中断。
         </div>
 

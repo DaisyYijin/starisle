@@ -3,6 +3,14 @@
 @section('title', '环境检测')
 
 @section('content')
+    @php
+        $items = collect($report['items']);
+        $total = $items->count();
+        $passedCount = $items->where('passed', true)->count();
+        $percent = $total > 0 ? (int) round($passedCount / $total * 100) : 0;
+        $groups = $items->groupBy('group');
+    @endphp
+
     <div class="card">
         <div class="card-title">
             <h2>第 1 步 · 环境检测</h2>
@@ -11,38 +19,33 @@
             </span>
         </div>
 
-        @php $groups = collect($report['items'])->groupBy('group'); @endphp
+        <div class="req-summary {{ $report['passed'] ? '' : 'is-fail' }}">
+            <div class="score">
+                <b>{{ $passedCount }}</b><span>/ {{ $total }} 项通过</span>
+            </div>
+            <div class="bar"><i style="width: {{ $percent }}%"></i></div>
+            <span class="badge {{ $report['passed'] ? 'badge-ok' : 'badge-warn' }}">{{ $percent }}%</span>
+        </div>
 
-        @foreach ($groups as $group => $items)
+        @foreach ($groups as $group => $groupItems)
             <div class="req-group-title">{{ $group }}</div>
-            <table class="req-table">
-                <thead>
-                <tr>
-                    <th style="width:32%">检测项</th>
-                    <th style="width:26%">要求</th>
-                    <th style="width:28%">当前</th>
-                    <th style="width:14%">状态</th>
-                </tr>
-                </thead>
-                <tbody>
-                @foreach ($items as $item)
-                    <tr>
-                        <td>{{ $item['label'] }}</td>
-                        <td class="muted">{{ $item['required'] }}</td>
-                        <td class="mono">{{ $item['current'] }}</td>
-                        <td>
-                            @if ($item['passed'])
-                                <span class="badge badge-ok">通过</span>
-                            @elseif ($item['optional'])
-                                <span class="badge badge-warn">可选未满足</span>
-                            @else
-                                <span class="badge badge-fail">未通过</span>
-                            @endif
-                        </td>
-                    </tr>
+            <div class="req-grid">
+                @foreach ($groupItems as $item)
+                    @php
+                        $state = $item['passed'] ? 'is-ok' : ($item['optional'] ? 'is-warn' : 'is-fail');
+                        $mark = $item['passed'] ? '✓' : ($item['optional'] ? '!' : '✕');
+                        $statusText = $item['passed'] ? '通过' : ($item['optional'] ? '可选' : '未通过');
+                    @endphp
+                    <div class="req-item {{ $state }}">
+                        <span class="mark" aria-hidden="true">{{ $mark }}</span>
+                        <div class="body">
+                            <div class="name">{{ $item['label'] }}</div>
+                            <div class="meta">要求 {{ $item['required'] }} · 当前 {{ $item['current'] }}</div>
+                        </div>
+                        <span class="badge badge-{{ $item['passed'] ? 'ok' : ($item['optional'] ? 'warn' : 'fail') }}">{{ $statusText }}</span>
+                    </div>
                 @endforeach
-                </tbody>
-            </table>
+            </div>
         @endforeach
 
         @if (! empty($report['warnings']))

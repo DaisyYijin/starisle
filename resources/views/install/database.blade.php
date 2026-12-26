@@ -6,7 +6,7 @@
     <form class="card" method="post" action="{{ route('install.database.store') }}">
         @csrf
         <div class="card-title">
-            <h2>第 2 步 · 数据库配置</h2>
+            <h2>填写 MySQL 连接信息</h2>
             <span class="badge">仅支持 MySQL 8.0+</span>
         </div>
 
@@ -51,13 +51,17 @@
                 <div class="form-help">密码会以明文写入服务器上的 .env 文件，请确保该文件不可被公网访问。</div>
             </div>
 
-            <div class="form-row" style="display:flex;align-items:flex-end;">
+            <div class="form-row" style="display:flex;align-items:flex-end;padding-bottom:22px;">
                 <label class="form-check">
                     <input type="checkbox" name="auto_create" value="1"
                         {{ old('auto_create', $values['auto_create'] ?? true) ? 'checked' : '' }}>
                     <span>数据库不存在时自动创建（utf8mb4_unicode_ci）</span>
                 </label>
             </div>
+        </div>
+
+        <div class="alert alert-warn">
+            提交后会先建立连接并检查版本，通过后才会继续下一步。
         </div>
 
         <div class="form-actions">

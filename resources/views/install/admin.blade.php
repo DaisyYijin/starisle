@@ -6,7 +6,7 @@
     <form class="card" method="post" action="{{ route('install.admin.store') }}">
         @csrf
         <div class="card-title">
-            <h2>第 3 步 · 创建管理员</h2>
+            <h2>设置管理员账号</h2>
             <span class="badge">该账号拥有后台全部权限</span>
         </div>
 

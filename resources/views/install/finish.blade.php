@@ -4,14 +4,13 @@
 
 @section('content')
     <div class="card">
-        <div class="card-title">
-            <h2>安装完成</h2>
-            <span class="badge badge-ok">已锁定指引</span>
+        <div class="finish-hero">
+            <div class="seal" aria-hidden="true">✓</div>
+            <h2>Starisle 已就绪</h2>
+            <p>安装向导已完成，可以开始记录你的星与海了。</p>
         </div>
 
-        <p>Starisle 已初始化完毕，可以开始使用了。</p>
-
-        <dl class="kv" style="margin:18px 0 8px;">
+        <dl class="kv" style="margin:26px 0 8px;">
             <dt>管理员账号</dt>
             <dd>{{ $result['admin'] ?? ($lock['admin'] ?? 'admin') }}</dd>
             <dt>站点地址</dt>
