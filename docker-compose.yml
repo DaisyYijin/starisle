@@ -1,0 +1,127 @@
+# Starisle 一键部署
+#   1) cp .env.example .env 并按需修改数据库密码等
+#   2) docker compose up -d --build
+#   3) 首次访问 http://localhost:8080/install 完成安装向导
+#
+# 如需全自动安装（跳过向导），在 .env 中追加：
+#   STARISLE_AUTO_INSTALL=true
+#   STARISLE_ADMIN_USERNAME=admin
+#   STARISLE_ADMIN_PASSWORD=你的强密码
+#   STARISLE_ADMIN_EMAIL=you@example.com
+
+name: starisle
+
+x-app-env: &app-env
+  APP_ENV: ${APP_ENV:-production}
+  APP_DEBUG: ${APP_DEBUG:-false}
+  APP_URL: ${APP_URL:-http://localhost:8080}
+  DB_CONNECTION: mysql
+  DB_HOST: mysql
+  DB_PORT: 3306
+  DB_DATABASE: ${DB_DATABASE:-starisle}
+  DB_USERNAME: ${DB_USERNAME:-starisle}
+  DB_PASSWORD: ${DB_PASSWORD:-starisle}
+  CACHE_STORE: file
+  SESSION_DRIVER: file
+  QUEUE_CONNECTION: database
+  LOG_CHANNEL: daily
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: starisle:latest
+    restart: unless-stopped
+    environment:
+      <<: *app-env
+      STARISLE_OPTIMIZE: "true"
+      STARISLE_AUTO_INSTALL: ${STARISLE_AUTO_INSTALL:-false}
+      STARISLE_ADMIN_USERNAME: ${STARISLE_ADMIN_USERNAME:-}
+      STARISLE_ADMIN_PASSWORD: ${STARISLE_ADMIN_PASSWORD:-}
+      STARISLE_ADMIN_EMAIL: ${STARISLE_ADMIN_EMAIL:-}
+    volumes:
+      - starisle-public:/var/www/html/public
+      - starisle-storage:/var/www/html/storage
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - starisle
+
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    ports:
+      - "${HTTP_PORT:-8080}:80"
+    volumes:
+      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - starisle-public:/var/www/html/public:ro
+      - starisle-storage:/var/www/html/storage:ro
+    depends_on:
+      - app
+    networks:
+      - starisle
+
+  mysql:
+    image: mysql:8.0
+    restart: unless-stopped
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root-change-me}
+      MYSQL_DATABASE: ${DB_DATABASE:-starisle}
+      MYSQL_USER: ${DB_USERNAME:-starisle}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-starisle}
+      TZ: Asia/Shanghai
+    volumes:
+      - starisle-mysql:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p${MYSQL_ROOT_PASSWORD:-root-change-me}"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    networks:
+      - starisle
+
+  # 队列消费者：图片处理、评论邮件通知等异步任务
+  queue:
+    image: starisle:latest
+    restart: unless-stopped
+    command: ["php", "artisan", "queue:work", "--sleep=3", "--tries=3", "--max-time=3600"]
+    environment:
+      <<: *app-env
+      STARISLE_OPTIMIZE: "false"
+    volumes:
+      - starisle-storage:/var/www/html/storage
+    depends_on:
+      - app
+      - mysql
+    networks:
+      - starisle
+
+  # 定时任务：文章定时发布、相册/足迹计数校正（starisle:tick）
+  scheduler:
+    image: starisle:latest
+    restart: unless-stopped
+    command: ["php", "artisan", "schedule:work"]
+    environment:
+      <<: *app-env
+      STARISLE_OPTIMIZE: "false"
+    volumes:
+      - starisle-storage:/var/www/html/storage
+    depends_on:
+      - app
+      - mysql
+    networks:
+      - starisle
+
+volumes:
+  starisle-mysql:
+  starisle-storage:
+  starisle-public:
+
+networks:
+  starisle:
+    driver: bridge
