@@ -138,6 +138,20 @@ STARISLE_ADMIN_EMAIL=you@example.com
 
 详见 [docs/deploy-docker.md](docs/deploy-docker.md)。
 
+### 方式 D：拉取 GitHub 预构建镜像（不在服务器编译）
+
+推送到 `main` 或打 `v*` tag 后，GitHub Actions 自动构建镜像并推送到 GHCR（默认 x86_64）：
+
+```bash
+cp .env.example .env
+echo 'STARISLE_IMAGE=ghcr.io/daisyijin/starisle:latest' >> .env
+docker compose pull && docker compose up -d
+```
+
+镜像地址：`ghcr.io/daisyijin/starisle:latest`（也提供 `:v1.0.0`、`:sha-xxxxxxx`）。
+流程说明见 [`.github/workflows/docker-publish.yml`](.github/workflows/docker-publish.yml)，
+部署细节见 [docs/deploy-docker.md](docs/deploy-docker.md)。
+
 ---
 
 ## 六、功能模块与开关

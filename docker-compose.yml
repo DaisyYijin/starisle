@@ -31,7 +31,9 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    image: starisle:latest
+    # 源码构建模式用默认值；拉取 CI 镜像时在 .env 设
+    # STARISLE_IMAGE=ghcr.io/<用户名小写>/starisle:latest
+    image: ${STARISLE_IMAGE:-starisle:latest}
     restart: unless-stopped
     environment:
       <<: *app-env
@@ -90,7 +92,7 @@ services:
 
   # 队列消费者：图片处理、评论邮件通知等异步任务
   queue:
-    image: starisle:latest
+    image: ${STARISLE_IMAGE:-starisle:latest}
     restart: unless-stopped
     command: ["php", "artisan", "queue:work", "--sleep=3", "--tries=3", "--max-time=3600"]
     environment:
@@ -106,7 +108,7 @@ services:
 
   # 定时任务：文章定时发布、相册/足迹计数校正（starisle:tick）
   scheduler:
-    image: starisle:latest
+    image: ${STARISLE_IMAGE:-starisle:latest}
     restart: unless-stopped
     command: ["php", "artisan", "schedule:work"]
     environment:

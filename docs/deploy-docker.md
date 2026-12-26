@@ -43,6 +43,8 @@ docker compose logs -f app
 > **必须在 `git clone` 出来的完整项目目录里执行 `docker compose`。**
 > `public/` 采用宿主机绑定挂载，只拷 `docker-compose.yml` 会挂到空目录，nginx 直接 502。
 
+### 方式一：服务器本地构建（默认）
+
 ### 固化依赖版本（建议首次构建后立即执行）
 
 仓库暂未提交 `composer.lock`，此时 `composer install` 会按 `composer.json` 解析当期最新兼容版本，
@@ -53,6 +55,46 @@ docker compose run --rm --no-deps --entrypoint sh app -c "cat composer.lock" > c
 git add composer.lock
 git commit -m "chore: 固化 composer 依赖锁"
 ```
+
+### 方式二：拉取 GitHub 已构建好的镜像（不在服务器构建）
+
+仓库内置 `.github/workflows/docker-publish.yml`：每次推送到 `main`（或打 `v*` tag）都会自动
+构建镜像并推送到 GitHub Container Registry（GHCR）。服务器上无需编译 PHP 扩展，直接拉取即可。
+
+镜像地址格式：
+
+```
+ghcr.io/<GitHub用户名小写>/<仓库名小写>:latest        # 默认分支最新
+ghcr.io/<GitHub用户名小写>/<仓库名小写>:v1.0.0        # 打 tag 时生成
+```
+
+以仓库 `DaisyYijin/starisle` 为例即 `ghcr.io/daisyijin/starisle:latest`。
+
+```bash
+git clone <你的仓库地址> starisle     # 仍需克隆源码：.env.example、public/、docker/ 等需要它
+cd starisle
+cp .env.example .env
+# 在 .env 中追加镜像地址
+echo 'STARISLE_IMAGE=ghcr.io/daisyijin/starisle:latest' >> .env
+
+# 首次拉取私有镜像前先登录（公开镜像可跳过）
+echo <你的PAT> | docker login ghcr.io -u <GitHub用户名> --password-stdin
+
+docker compose pull               # 只拉镜像，不构建
+docker compose up -d
+```
+
+说明：
+
+- `docker-compose.yml` 中 `app` 与 `queue` 的 `image` 均为 `${STARISLE_IMAGE:-starisle:latest}`。
+  **不设 `STARISLE_IMAGE` 时仍是本地构建**（`docker compose up -d --build`），设了则走拉取。
+- `public/` 依旧是宿主机绑定挂载，所以源码目录必须在位；拉取的镜像只替换 PHP 应用层。
+- GHCR 包默认继承仓库可见性：仓库 Public，包通常也是 Public，可匿名拉取；
+  若首次 push 后包变为 Private，到 GitHub → 个人主页 → Packages → 该包 → Settings → Change visibility 改为 Public。
+- 想拉指定版本就换成 `:v1.0.0` 或 `:sha-xxxxxxx`（Actions 构建输出里会列出全部 tags）。
+- 默认只构建 `linux/amd64`。ARM 服务器（Oracle 云 ARM 实例、树莓派、Apple 芯片本机）需把
+  `docker-publish.yml` 中环境变量 `PLATFORMS` 改为 `linux/amd64,linux/arm64` 后重新触发一次；
+  QEMU 模拟编译 PHP 扩展耗时较长（单次 30 分钟以上），属正常现象。
 
 ---
 
@@ -183,9 +225,21 @@ server {
 
 ## 八、升级
 
+本地构建模式：
+
 ```bash
 git pull
 docker compose build app          # 重新构建镜像
+docker compose up -d
+docker compose exec app php artisan migrate --force
+docker compose exec app php artisan optimize:clear
+```
+
+拉取镜像模式（`.env` 中已设 `STARISLE_IMAGE`）：
+
+```bash
+git pull
+docker compose pull               # 拉取 GitHub Actions 新构建的镜像
 docker compose up -d
 docker compose exec app php artisan migrate --force
 docker compose exec app php artisan optimize:clear
