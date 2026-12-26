@@ -17,7 +17,7 @@
 | 全量数据库迁移 | 已完成 | 24 个迁移文件，覆盖 20 张业务表 + Laravel 系统表 |
 | 首次安装向导 | 已完成 | 环境检测 → 数据库 → 管理员 → 站点信息 → 完成，安装后锁定向导 |
 | 后台登录与基础框架 | 已完成 | 登录 / 仪表盘 / 站点信息 / 功能开关 / 审核设置 |
-| Docker 部署 | 已完成 | `Dockerfile` + `docker-compose.yml` + Nginx 配置 + 自动安装脚本 |
+| Docker 部署 | 已完成 | `Dockerfile`（内置 Nginx + PHP-FPM）+ `docker-compose.yml` + 自动安装脚本 |
 | 裸 PHP 部署文档 | 已完成 | 见 [docs/deploy-bare-php.md](docs/deploy-bare-php.md) |
 | 文章 / 相册 / BGM / 情侣空间 / 足迹地图 / RSS / 留言墙 / 友链 前台页面 | 后续批次 | 数据表、模型、路由骨架与模块开关已就绪 |
 
@@ -30,7 +30,7 @@
 - **后端**：PHP >= 8.2、Laravel 11.x
 - **数据库**：MySQL 8.0（InnoDB、`utf8mb4_unicode_ci`），不支持 SQLite/PostgreSQL
 - **模板与前端**：Blade + 原生 CSS（`public/css/app.css`），后续接入 Alpine.js / GSAP / Vite
-- **部署**：裸 PHP（Nginx/Apache + PHP-FPM）与 Docker Compose（app / nginx / mysql / queue / scheduler）
+- **部署**：裸 PHP（Nginx/Apache + PHP-FPM）与 Docker Compose（app 内置 nginx + php-fpm / mysql / queue / scheduler）
 - **依赖组件**：`league/commonmark`（Markdown）、`ezyang/htmlpurifier`（HTML 净化）、`intervention/image`（图片处理）、`spatie/laravel-feed`（RSS）
 
 ---
@@ -55,7 +55,7 @@ starisle/
 ├── database/migrations/           # 全量业务表迁移
 ├── docker/
 │   ├── entrypoint.sh              # 容器启动：.env / APP_KEY / 等待数据库 / 可选自动安装
-│   ├── nginx/default.conf         # Nginx 站点配置
+│   ├── nginx/default.conf         # Nginx 站点配置（构建进 app 镜像，fastcgi 走 127.0.0.1:9000）
 │   └── php/php.ini                # PHP 运行时参数
 ├── docs/                          # 部署文档（裸 PHP / Docker / 数据库结构）
 ├── public/                        # 唯一 Web 根目录（index.php、css、favicon）
@@ -65,6 +65,7 @@ starisle/
 ├── .env.example
 ├── Dockerfile
 ├── docker-compose.yml
+├── docker-compose.simple.yml      # 精简版：app + mysql 两服务，直拉 GHCR 镜像
 └── README.md
 ```
 
@@ -122,9 +123,18 @@ php artisan starisle:setup        # 加 --force 可跳过「默认密码」提�
 ### 方式 C：Docker Compose
 
 ```bash
-cp .env.example .env             # 按需修改 DB_PASSWORD / MYSQL_ROOT_PASSWORD / APP_URL
+cp .env.example .env             # 按需修改 DB_PASSWORD / MYSQL_ROOT_PASSWORD / APP_URL / HTTP_PORT
 docker compose up -d --build     # 首次构建约 3-5 分钟
 # 访问 http://localhost:8080/install 完成向导
+```
+
+`app` 容器内已内置 Nginx + PHP-FPM，只映射一个端口即可通过 `IP:端口` 访问
+（`HTTP_PORT=180` → `http://服务器IP:180`），与 emlog 官方镜像的用法一致。
+只想跑最小组合时用精简版：
+
+```bash
+docker compose -f docker-compose.simple.yml pull
+docker compose -f docker-compose.simple.yml up -d
 ```
 
 全自动安装（跳过向导）：

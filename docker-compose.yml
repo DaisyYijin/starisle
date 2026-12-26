@@ -38,33 +38,21 @@ services:
     environment:
       <<: *app-env
       STARISLE_OPTIMIZE: "true"
+      # true=容器内同时跑 nginx(80)+php-fpm；false=只跑 php-fpm，交给外部 nginx
+      STARISLE_INLINE_NGINX: ${STARISLE_INLINE_NGINX:-true}
       STARISLE_AUTO_INSTALL: ${STARISLE_AUTO_INSTALL:-false}
       STARISLE_ADMIN_USERNAME: ${STARISLE_ADMIN_USERNAME:-}
       STARISLE_ADMIN_PASSWORD: ${STARISLE_ADMIN_PASSWORD:-}
       STARISLE_ADMIN_EMAIL: ${STARISLE_ADMIN_EMAIL:-}
     volumes:
-      # public 目录使用宿主机绑定挂载：
-      # 1) 重新构建镜像后静态资源立即生效，不会被旧命名卷里的旧文件挡住
-      # 2) entrypoint 创建的 public/storage 软链能被 nginx 容器看到
-      - ./public:/var/www/html/public
+      # 只保留数据卷：nginx 已内置在 app 镜像内，public 不需要再挂给其它容器
       - starisle-storage:/var/www/html/storage
+    ports:
+      # app 容器内 nginx 监听 80，宿主机端口可用 HTTP_PORT 改（如 180 → http://IP:180）
+      - "${HTTP_PORT:-8080}:80"
     depends_on:
       mysql:
         condition: service_healthy
-    networks:
-      - starisle
-
-  nginx:
-    image: nginx:1.27-alpine
-    restart: unless-stopped
-    ports:
-      - "${HTTP_PORT:-8080}:80"
-    volumes:
-      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
-      - ./public:/var/www/html/public:ro
-      - starisle-storage:/var/www/html/storage:ro
-    depends_on:
-      - app
     networks:
       - starisle
 

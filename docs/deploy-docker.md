@@ -1,6 +1,9 @@
 # Starisle Docker 部署指南
 
-`docker-compose.yml` 内置 5 个服务：`app`（PHP-FPM）、`nginx`、`mysql`、`queue`、`scheduler`。
+`app` 镜像内已内置 **Nginx + PHP-FPM**，容器内 80 端口直接对外提供 HTTP，
+所以只要映射一个端口（`-p 180:80`）就能用 `http://服务器IP:180` 访问，用法与 emlog 官方镜像一致。
+
+`docker-compose.yml` 内置 4 个服务：`app`（Nginx + PHP-FPM）、`mysql`、`queue`、`scheduler`。
 一条命令拉起完整站点，无需在宿主机安装 PHP / MySQL / Nginx。
 
 ---
@@ -38,10 +41,20 @@ docker compose logs -f app
 - 后台：`http://<服务器IP>:8080/admin`
 
 首次启动时 `entrypoint.sh` 会自动：复制 `.env` → 生成 `APP_KEY` → 创建 `public/storage` 软链 →
-等待 MySQL 就绪 → 执行 `package:discover` → 检测是否已安装 → 缓存配置与路由。
+等待 MySQL 就绪 → 执行 `package:discover` → 检测是否已安装 → 缓存配置与路由 →
+后台拉起 nginx（前台保留 php-fpm 作为 1 号进程）。
 
-> **必须在 `git clone` 出来的完整项目目录里执行 `docker compose`。**
-> `public/` 采用宿主机绑定挂载，只拷 `docker-compose.yml` 会挂到空目录，nginx 直接 502。
+> `public/` 不再绑定挂载，静态文件随镜像分发；容器内 nginx 与 php-fpm 共享同一份代码，
+> 因此不存在「nginx 看不到 public → 502」的问题。
+
+### 端口与访问地址
+
+| `.env` 配置 | 映射 | 访问地址 |
+|---|---|---|
+| `HTTP_PORT=8080`（默认） | `8080:80` | `http://服务器IP:8080` |
+| `HTTP_PORT=180` | `180:80` | `http://服务器IP:180` |
+
+映射的右侧必须是容器内的 **80**（nginx）；9000 是 php-fpm，只在你改回外部 nginx 模式时才需要映射。
 
 ### 方式一：服务器本地构建（默认）
 
@@ -88,7 +101,10 @@ docker compose up -d
 
 - `docker-compose.yml` 中 `app` 与 `queue` 的 `image` 均为 `${STARISLE_IMAGE:-starisle:latest}`。
   **不设 `STARISLE_IMAGE` 时仍是本地构建**（`docker compose up -d --build`），设了则走拉取。
-- `public/` 依旧是宿主机绑定挂载，所以源码目录必须在位；拉取的镜像只替换 PHP 应用层。
+- 应用代码与 nginx 配置都在镜像里，`public/` 不需要宿主机文件；但 `.env.example` 与 compose 文件仍在仓库中，
+  所以完整版仍建议在克隆目录内执行。
+- 只想「一个 compose 文件跑起来」时用精简版 `docker-compose.simple.yml`（`app` + `mysql` 两服务）：
+  把 `docker-compose.simple.yml` 和 `.env` 拷到服务器任意目录即可，无需克隆整个仓库。
 - GHCR 包默认继承仓库可见性：仓库 Public，包通常也是 Public，可匿名拉取；
   若首次 push 后包变为 Private，到 GitHub → 个人主页 → Packages → 该包 → Settings → Change visibility 改为 Public。
 - 想拉指定版本就换成 `:v1.0.0` 或 `:sha-xxxxxxx`（Actions 构建输出里会列出全部 tags）。
@@ -141,11 +157,33 @@ docker compose logs -f app | grep starisle
 
 | 服务 | 镜像 | 作用 | 数据卷 |
 |---|---|---|---|
-| `app` | 本地构建 `starisle:latest` | PHP-FPM 运行 Laravel | `./public`（绑定挂载）、`starisle-storage`（日志/上传/缓存） |
-| `nginx` | `nginx:1.27-alpine` | 反向代理 + 静态资源 | 只读挂载 `./public` 与 `starisle-storage` |
+| `app` | 本地构建 `starisle:latest` | 内置 nginx(80) + php-fpm(9000)，对外 HTTP | `starisle-storage`（日志/上传/缓存） |
 | `mysql` | `mysql:8.0` | 数据库（utf8mb4） | `starisle-mysql` |
 | `queue` | `starisle:latest` | `queue:work`，处理邮件与图片任务 | `starisle-storage` |
 | `scheduler` | `starisle:latest` | `schedule:work`，驱动 `starisle:tick` | `starisle-storage` |
+
+> `queue` / `scheduler` 复用同一个镜像，但启动命令不是 `php-fpm`，`entrypoint.sh` 不会为它们启动 nginx。
+
+### 精简版（`docker-compose.simple.yml`）
+
+| 服务 | 镜像 | 说明 |
+|---|---|---|
+| `app` | `ghcr.io/daisyijin/starisle:latest` | 内置 nginx + php-fpm，映射 `${HTTP_PORT:-8080}:80` |
+| `mysql` | `mysql:8.0` | 数据库 |
+
+精简版不含 `queue` / `scheduler`：图片异步处理、评论邮件通知、定时发布与计数校正不会自动执行
+（图片会退回同步处理，站点其余功能正常）。需要这些能力时改用完整版。
+
+### 内置 nginx 与「外部 nginx」两种模式
+
+| 模式 | 做法 | 端口映射 |
+|---|---|---|
+| 内置 nginx（默认） | 不改配置 | `8080:80` |
+| 外部 nginx 接管 | `.env` 设 `STARISLE_INLINE_NGINX=false` | `9000:9000`，外部 nginx `fastcgi_pass app:9000` |
+
+内置模式下 nginx 站点配置在镜像的 `/etc/nginx/conf.d/default.conf`（源文件 `docker/nginx/default.conf`），
+`fastcgi_pass` 指向同容器的 `127.0.0.1:9000`；访问日志与错误日志分别接到容器 stdout / stderr，
+`docker compose logs app` 能同时看到 nginx 访问日志与 PHP 报错。
 
 ---
 
@@ -252,10 +290,11 @@ docker compose exec app php artisan optimize:clear
 | 现象 | 处理 |
 |---|---|
 | `app` 容器反复重启 | `docker compose logs app` 查看；多为 `.env` 缺失或 `storage` 权限异常 |
-| 502 Bad Gateway | `app` 未就绪：确认 `docker compose ps` 中 app 为 running，等待 MySQL healthy |
+| 502 Bad Gateway | 内置 nginx 已能看到 php-fpm，502 一般是 php-fpm 未起或崩溃：`docker compose logs app` 查看；`docker compose exec app nginx -t` 校验配置 |
 | 数据库连接失败 | 数据库主机必须是服务名 `mysql`；确认 `DB_USERNAME` 与 `MYSQL_USER` 一致 |
-| 上传图片 404 | 确认 `./public/storage` 软链存在：`docker compose exec app ls -l public/storage`；缺失时执行 `docker compose exec app php artisan storage:link`，并确认 nginx 已放行 `/storage/` 前缀 |
-| 改了 `public/` 静态资源但页面没变 | `public` 为绑定挂载，宿主机文件变了即生效；若仍为旧内容说明浏览器缓存，`Ctrl+F5` 强制刷新 |
-| `public/` 为空导致 502 | 必须在 `git clone` 出来的项目目录内执行 `docker compose`，`public` 为绑定挂载，缺源码会挂到空目录 |
+| 上传图片 404 | 确认 `public/storage` 软链存在：`docker compose exec app ls -l public/storage`；缺失时执行 `docker compose exec app php artisan storage:link`，并确认 nginx 已放行 `/storage/` 前缀 |
+| 改了 `public/` 静态资源但页面没变 | `public/` 已随镜像分发、不再绑定挂载：重新构建镜像 `docker compose up -d --build`（拉取模式则等 CI 新镜像后 `docker compose pull`） |
+| 访问 IP:端口 报「无法访问」 | 确认映射的是容器 80：`docker compose ps` 的 PORTS 列应为 `0.0.0.0:8080->80/tcp`；映射到 9000 是 FastCGI，浏览器直接访问不通 |
+| 只想要一个 compose 文件 | 用 `docker-compose.simple.yml`：`docker compose -f docker-compose.simple.yml up -d`，无需克隆仓库 |
 | 修改 `.env` 不生效 | `docker compose up -d` 重建容器；再执行 `php artisan config:cache` |
 | 端口被占用 | 修改 `.env` 的 `HTTP_PORT`（如 8081）后 `docker compose up -d` |

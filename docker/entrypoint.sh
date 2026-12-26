@@ -63,7 +63,8 @@ chmod -R ug+rwX storage bootstrap/cache 2>/dev/null || true
 # ---------------------------------------------------------------------------
 # 3.1 上传目录软链：public/storage -> storage/app/public
 # ---------------------------------------------------------------------------
-# public 目录与 nginx 容器共享挂载，软链必须在容器启动时创建（镜像内无法预设）
+# 镜像内无法预设软链（public/storage 在 .dockerignore 中），必须在容器启动时创建；
+# nginx 与 php-fpm 同容器，软链在容器内解析，映射端口即可访问上传文件
 if [ ! -e public/storage ]; then
     if php artisan storage:link --no-interaction >/dev/null 2>&1; then
         log "已创建上传目录软链 public/storage"
@@ -129,6 +130,43 @@ if [ "${STARISLE_OPTIMIZE:-true}" = "true" ]; then
     php artisan route:cache || true
     php artisan view:cache || true
 fi
+
+# ---------------------------------------------------------------------------
+# 8. 启动进程
+# ---------------------------------------------------------------------------
+# 默认命令是 php-fpm：此时一并拉起镜像内置的 nginx，容器 80 端口直接对外提供 HTTP，
+# 只需 -p 180:80 就能用 IP:180 访问（与 emlog 镜像的用法一致）。
+# queue / scheduler 等附带容器会传入 php artisan 命令，走下面的 exec，不会启动 Web 服务。
+# 想改回「外部 nginx + 纯 FPM」的老结构时，设置 STARISLE_INLINE_NGINX=false 并映射 9000。
+start_nginx() {
+    if ! command -v nginx >/dev/null 2>&1; then
+        log "镜像内未安装 nginx，仅启动 php-fpm"
+        return 0
+    fi
+
+    if ! nginx -t 2>/dev/null; then
+        log "警告：nginx 配置校验失败，仅启动 php-fpm（执行 nginx -t 查看详情）"
+        return 0
+    fi
+
+    # 后台运行 nginx（daemon off 保证进程常驻），php-fpm 留在前台当 1 号进程接收停止信号
+    nginx -g 'daemon off;' &
+    nginx_pid=$!
+    sleep 1
+    if kill -0 "$nginx_pid" 2>/dev/null; then
+        log "nginx 已启动，监听容器内 80 端口"
+    else
+        log "警告：nginx 启动失败，仅启动 php-fpm"
+    fi
+}
+
+case "$1" in
+    php-fpm*)
+        if [ "${STARISLE_INLINE_NGINX:-true}" = "true" ]; then
+            start_nginx
+        fi
+        ;;
+esac
 
 log "启动：$*"
 exec "$@"

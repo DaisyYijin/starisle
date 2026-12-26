@@ -1,12 +1,14 @@
 # Starisle 精简版 Docker Compose
 # ---------------------------------------------------------------
-# 只保留跑起站点必需的 3 个服务，直接拉取 GitHub 构建好的镜像，服务器不需要编译 PHP。
+# 只保留跑起站点必需的 2 个服务（app + mysql）。
+# app 镜像内已内置 nginx + php-fpm，映射一个端口即可用 IP:端口 访问，与 emlog 镜像用法一致。
 #
-# 用法（必须在 git clone 下来的仓库目录内执行，nginx 配置和 public/ 要用宿主机文件）：
+# 用法（只需要一个 compose 文件 + .env，不必 clone 仓库、服务器也不用编译 PHP）：
 #   cp .env.example .env        # 至少改 DB_PASSWORD、APP_URL
 #   docker compose -f docker-compose.simple.yml pull
 #   docker compose -f docker-compose.simple.yml up -d
 #   访问 http://<服务器IP>:8080/install 完成安装向导
+#   想用 180 端口：HTTP_PORT=180（写进 .env 或命令行前置），即 http://<服务器IP>:180
 #
 # 镜像拉取失败（403/unauthorized）说明 GHCR 包还是私有的：
 #   GitHub → 个人主页 → Packages → starisle → Settings → Change visibility → Public
@@ -19,6 +21,9 @@ services:
   app:
     image: ${STARISLE_IMAGE:-ghcr.io/daisyijin/starisle:latest}
     restart: unless-stopped
+    ports:
+      # 容器内 nginx 监听 80；宿主机端口由 HTTP_PORT 决定（默认 8080）
+      - "${HTTP_PORT:-8080}:80"
     environment:
       APP_ENV: production
       APP_DEBUG: "false"
@@ -34,24 +39,13 @@ services:
       QUEUE_CONNECTION: database
       LOG_CHANNEL: daily
       STARISLE_OPTIMIZE: "true"
+      # true=容器内同时跑 nginx(80)+php-fpm；false=只跑 php-fpm，交给外部 nginx
+      STARISLE_INLINE_NGINX: ${STARISLE_INLINE_NGINX:-true}
     volumes:
-      - ./public:/var/www/html/public
       - storage:/var/www/html/storage
     depends_on:
       mysql:
         condition: service_healthy
-
-  nginx:
-    image: nginx:1.27-alpine
-    restart: unless-stopped
-    ports:
-      - "${HTTP_PORT:-8080}:80"
-    volumes:
-      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
-      - ./public:/var/www/html/public:ro
-      - storage:/var/www/html/storage:ro
-    depends_on:
-      - app
 
   mysql:
     image: mysql:8.0
