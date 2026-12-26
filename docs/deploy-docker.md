@@ -157,10 +157,10 @@ docker compose logs -f app | grep starisle
 
 | 服务 | 镜像 | 作用 | 数据卷 |
 |---|---|---|---|
-| `app` | 本地构建 `starisle:latest` | 内置 nginx(80) + php-fpm(9000)，对外 HTTP | `starisle-storage`（日志/上传/缓存） |
+| `app` | 本地构建 `starisle:latest` | 内置 nginx(80) + php-fpm(9000)，对外 HTTP | `starisle-storage` → `/app/storage`（日志/上传/缓存） |
 | `mysql` | `mysql:8.0` | 数据库（utf8mb4） | `starisle-mysql` |
-| `queue` | `starisle:latest` | `queue:work`，处理邮件与图片任务 | `starisle-storage` |
-| `scheduler` | `starisle:latest` | `schedule:work`，驱动 `starisle:tick` | `starisle-storage` |
+| `queue` | `starisle:latest` | `queue:work`，处理邮件与图片任务 | `starisle-storage` → `/app/storage` |
+| `scheduler` | `starisle:latest` | `schedule:work`，驱动 `starisle:tick` | `starisle-storage` → `/app/storage` |
 
 > `queue` / `scheduler` 复用同一个镜像，但启动命令不是 `php-fpm`，`entrypoint.sh` 不会为它们启动 nginx。
 
@@ -184,6 +184,108 @@ docker compose logs -f app | grep starisle
 内置模式下 nginx 站点配置在镜像的 `/etc/nginx/conf.d/default.conf`（源文件 `docker/nginx/default.conf`），
 `fastcgi_pass` 指向同容器的 `127.0.0.1:9000`；访问日志与错误日志分别接到容器 stdout / stderr，
 `docker compose logs app` 能同时看到 nginx 访问日志与 PHP 报错。
+
+### 容器内路径与「整站挂载」
+
+容器内工作目录统一为 **`/app`**（`Dockerfile` 的 `WORKDIR /app`），因此：
+
+| 项目 | 容器内路径 |
+|---|---|
+| 站点根目录（nginx `root`） | `/app/public` |
+| 配置、日志、缓存、上传文件 | `/app/storage` |
+| 上传文件软链 `public/storage` | `/app/storage/app/public` |
+| 安装锁 | `/app/storage/app/installed.lock` |
+
+所以 compose 里的挂载目标都非常短（与 emlog 镜像一致）：
+
+```yaml
+    volumes:
+      - starisle-storage:/app/storage     # 默认：命名卷
+```
+
+#### 整站挂载（把宿主机目录直接挂到 `/app`）
+
+想把代码、配置、上传文件全部放在宿主机目录里管理时，可以不使用命名卷，直接把宿主机目录挂到 `/app`：
+
+```yaml
+services:
+  app:
+    image: ${STARISLE_IMAGE:-ghcr.io/daisyijin/starisle:latest}
+    restart: unless-stopped
+    ports:
+      - "${HTTP_PORT:-8080}:80"
+    environment:
+      APP_ENV: production
+      APP_DEBUG: "false"
+      APP_URL: ${APP_URL:-http://localhost:8080}
+      DB_CONNECTION: mysql
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_DATABASE: starisle
+      DB_USERNAME: starisle
+      DB_PASSWORD: ${DB_PASSWORD:-starisle}
+      CACHE_STORE: file
+      SESSION_DRIVER: file
+      QUEUE_CONNECTION: database
+      LOG_CHANNEL: daily
+      STARISLE_OPTIMIZE: "true"
+      STARISLE_INLINE_NGINX: "true"
+    volumes:
+      # 整站挂载：宿主机目录 ⇄ 容器 /app
+      # 前提：目录里必须已有完整项目文件（含 public/index.php、app/、vendor/ 等）
+      - /vol1/1000/Docker/starisle:/app
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  mysql:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root-change-me}
+      MYSQL_DATABASE: starisle
+      MYSQL_USER: starisle
+      MYSQL_PASSWORD: ${DB_PASSWORD:-starisle}
+      TZ: Asia/Shanghai
+    volumes:
+      - mysql:/var/lib/mysql
+
+volumes:
+  mysql:
+```
+
+> `/vol1/1000/Docker/starisle` 换成你自己的宿主机目录（群晖 / 威联通常见为 `/volume1/docker/starisle`）。
+
+**前提与注意事项（务必先读）**
+
+1. **宿主机目录里必须已经有完整项目文件**。整站挂载会用宿主机目录**覆盖**镜像内的 `/app`，
+   镜像自带的代码不再生效；若目录为空或缺少 `public/index.php`，nginx 的 `root /app/public`
+   找不到入口文件，访问会直接返回 **403**（目录不存在）或 404。
+   准备目录的二选一：
+
+   ```bash
+   # 方式一：从镜像里把整套代码导出到宿主机目录（推荐，版本与镜像一致）
+   mkdir -p /vol1/1000/Docker/starisle
+   docker create --name starisle-tmp ghcr.io/daisyijin/starisle:latest
+   docker cp starisle-tmp:/app/. /vol1/1000/Docker/starisle/
+   docker rm starisle-tmp
+
+   # 方式二：克隆仓库后在目录内装依赖
+   git clone <你的仓库地址> /vol1/1000/Docker/starisle
+   cd /vol1/1000/Docker/starisle && composer install --no-dev --optimize-autoloader
+   ```
+
+2. **不要再额外挂 `- storage:/app/storage`**。整站挂载已包含 `/app/storage`，再挂命名卷会把
+   宿主机目录里的 `storage` 子目录整个盖掉，上传文件与安装锁会跑到卷里，两边不一致。
+
+3. **`.env` 放在挂载目录根下**（即 `/vol1/1000/Docker/starisle/.env`），首次启动由 `entrypoint.sh`
+   从 `.env.example` 复制生成，compose `environment` 中的数据库配置会写回该文件。
+
+4. **权限**：容器默认以 root 启动，`entrypoint.sh` 会自动 `chown -R www-data:www-data storage bootstrap/cache`；
+   若宿主机目录挂载到只读文件系统（`:ro`），会因无法写入而启动失败。
+
+5. **升级方式不同**：整站挂载后镜像更新不会更新代码，升级需自行更新宿主机目录内的源码，再
+   `docker compose exec app php artisan migrate --force`。
 
 ---
 
@@ -298,3 +400,5 @@ docker compose exec app php artisan optimize:clear
 | 只想要一个 compose 文件 | 用 `docker-compose.simple.yml`：`docker compose -f docker-compose.simple.yml up -d`，无需克隆仓库 |
 | 修改 `.env` 不生效 | `docker compose up -d` 重建容器；再执行 `php artisan config:cache` |
 | 端口被占用 | 修改 `.env` 的 `HTTP_PORT`（如 8081）后 `docker compose up -d` |
+| 整站挂载后访问 403 / 404 | 宿主机目录里缺少 `public/index.php`（或目录为空），nginx 的 `root /app/public` 找不到入口；按「整站挂载」一节先把完整项目文件放进宿主机目录 |
+| 旧版本升级后上传文件看不到 | 容器内路径已由 `/var/www/html` 改为 `/app`：命名卷（`starisle-storage`）数据不受影响，重新挂到 `/app/storage` 即可；若原来是宿主机 bind mount，请把 compose 里的容器侧目标改成 `/app/storage` |

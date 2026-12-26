@@ -130,6 +130,8 @@ docker compose up -d --build     # 首次构建约 3-5 分钟
 
 `app` 容器内已内置 Nginx + PHP-FPM，只映射一个端口即可通过 `IP:端口` 访问
 （`HTTP_PORT=180` → `http://服务器IP:180`），与 emlog 官方镜像的用法一致。
+容器内工作目录统一为 `/app`（站点根 `/app/public`，数据在 `/app/storage`），
+需要把宿主机目录整站挂到 `/app` 时可参考文档里的「整站挂载」一节。
 只想跑最小组合时用精简版：
 
 ```bash

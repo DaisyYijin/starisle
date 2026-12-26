@@ -42,7 +42,8 @@ services:
       # true=容器内同时跑 nginx(80)+php-fpm；false=只跑 php-fpm，交给外部 nginx
       STARISLE_INLINE_NGINX: ${STARISLE_INLINE_NGINX:-true}
     volumes:
-      - storage:/var/www/html/storage
+      # 容器内工作目录为 /app；想整站挂载宿主机目录时改成 "/你的路径:/app"（见 docs/deploy-docker.md）
+      - storage:/app/storage
     depends_on:
       mysql:
         condition: service_healthy

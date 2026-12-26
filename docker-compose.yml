@@ -46,7 +46,8 @@ services:
       STARISLE_ADMIN_EMAIL: ${STARISLE_ADMIN_EMAIL:-}
     volumes:
       # 只保留数据卷：nginx 已内置在 app 镜像内，public 不需要再挂给其它容器
-      - starisle-storage:/var/www/html/storage
+      # 容器内工作目录为 /app，故挂载目标为 /app/storage（整站挂载见 docs/deploy-docker.md）
+      - starisle-storage:/app/storage
     ports:
       # app 容器内 nginx 监听 80，宿主机端口可用 HTTP_PORT 改（如 180 → http://IP:180）
       - "${HTTP_PORT:-8080}:80"
@@ -87,7 +88,7 @@ services:
       <<: *app-env
       STARISLE_OPTIMIZE: "false"
     volumes:
-      - starisle-storage:/var/www/html/storage
+      - starisle-storage:/app/storage
     depends_on:
       - app
       - mysql
@@ -103,7 +104,7 @@ services:
       <<: *app-env
       STARISLE_OPTIMIZE: "false"
     volumes:
-      - starisle-storage:/var/www/html/storage
+      - starisle-storage:/app/storage
     depends_on:
       - app
       - mysql

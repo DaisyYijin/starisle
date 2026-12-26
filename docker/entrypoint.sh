@@ -6,7 +6,7 @@
 #
 set -e
 
-cd /var/www/html
+cd /app
 
 log() { echo "[starisle] $*"; }
 
@@ -69,7 +69,7 @@ if [ ! -e public/storage ]; then
     if php artisan storage:link --no-interaction >/dev/null 2>&1; then
         log "已创建上传目录软链 public/storage"
     else
-        ln -sfn /var/www/html/storage/app/public public/storage 2>/dev/null && \
+        ln -sfn /app/storage/app/public public/storage 2>/dev/null && \
             log "已创建上传目录软链 public/storage（ln 兜底）"
     fi
 fi

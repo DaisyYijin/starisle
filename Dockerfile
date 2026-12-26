@@ -29,7 +29,8 @@ COPY docker/php/php.ini /usr/local/etc/php/conf.d/99-starisle.ini
 # nginx 站点配置随镜像分发：fastcgi_pass 指向同容器的 127.0.0.1:9000
 COPY docker/nginx/default.conf /etc/nginx/conf.d/default.conf
 
-WORKDIR /var/www/html
+# 容器内工作目录统一为 /app（挂载路径更短，与 emlog 镜像用法一致）
+WORKDIR /app
 
 # 先装依赖以利用构建缓存；仓库未提交 lock 文件时由 Composer 解析最新兼容版本
 COPY composer.json ./
