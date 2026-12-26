@@ -66,6 +66,9 @@ jobs:
         env:
           TAGS: ${{ steps.meta.outputs.tags }}
         run: |
+          # 关键：开启 pipefail，否则 `docker ... | tee build.log` 的退出码会被 tee 覆盖成 0，
+          # 构建/推送失败也会显示 success（曾导致 GHCR 上根本没有镜像却一路绿灯）
+          set -o pipefail
           args=()
           while IFS= read -r t; do
             [ -n "$t" ] && args+=("-t" "$t")
