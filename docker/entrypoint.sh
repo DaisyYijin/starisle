@@ -80,6 +80,12 @@ fi
 wait_for_db() {
     [ "${DB_CONNECTION:-mysql}" = "mysql" ] || return 0
 
+    # 站点还没安装、也没给数据库地址：说明用户要走 /install 向导填写，跳过无谓等待
+    if [ ! -f storage/app/installed.lock ] && [ -z "${DB_HOST:-}" ]; then
+        log "站点未安装且未配置 DB_HOST，跳过数据库等待（进入 /install 向导填写）"
+        return 0
+    fi
+
     host="${DB_HOST:-mysql}"
     port="${DB_PORT:-3306}"
     i=0
